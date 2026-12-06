@@ -7,6 +7,12 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: ru-ranges
+  cancel-in-progress: false
 
 jobs:
   generate:
@@ -34,3 +40,36 @@ jobs:
           files: |
             ru_ranges.rsc
             ru_ranges_timeout.rsc
+
+      # Те же файлы на GitHub Pages: https://timbrs.github.io/ru-ranges/ru_ranges.rsc
+      # Ассет релиза отдаётся через редирект на objects.githubusercontent.com с длинным
+      # подписанным Location, и /tool/fetch в RouterOS 7.25.x падает на нём
+      # «ERROR parsing http: too big field size». Pages отдают файл сразу, без редиректа.
+      - name: Prepare Pages site
+        run: |
+          mkdir -p site
+          cp ru_ranges.rsc ru_ranges_timeout.rsc site/
+          touch site/.nojekyll
+          cat > site/index.html <<'HTML'
+          <!DOCTYPE html>
+          <meta charset="utf-8">
+          <title>ru-ranges</title>
+          <p>Address-list российских IPv4-префиксов для MikroTik RouterOS:
+          <a href="ru_ranges.rsc">ru_ranges.rsc</a>,
+          <a href="ru_ranges_timeout.rsc">ru_ranges_timeout.rsc</a>.
+          Исходники — <a href="https://github.com/timbrs/ru-ranges">github.com/timbrs/ru-ranges</a>.</p>
+          HTML
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  pages:
+    needs: generate
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
